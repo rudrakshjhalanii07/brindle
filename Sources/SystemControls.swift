@@ -60,7 +60,7 @@ enum Brightness {
 }
 
 enum MediaKey: Int {
-    case playPause = 16, next = 17, previous = 18
+    case mute = 7, playPause = 16, next = 17, previous = 18
 
     /// Sends the same event as the keyboard's media key.
     func press() {
@@ -74,18 +74,49 @@ enum MediaKey: Int {
     }
 }
 
-/// What the drawn shapes do.
-enum ShapeAction {
-    /// Presses ⇧⌘4, the standard shortcut, so HoldPad needs no screen recording permission.
-    static func screenshotArea() {
+/// Actions that are not media keys.
+enum SystemAction {
+    // The standard shortcuts, so screenshots need no screen recording permission.
+    static func screenshotArea() { shiftCommand(21) { $0.post(tap: .cghidEventTap) } } // ⇧⌘4
+    static func screenshotAll() { shiftCommand(20) { $0.post(tap: .cghidEventTap) } }  // ⇧⌘3
+
+    private static func shiftCommand(_ key: CGKeyCode, send: (CGEvent) -> Void) {
         for down in [true, false] {
-            let event = CGEvent(keyboardEventSource: nil, virtualKey: 21, keyDown: down) // 21 is the 4 key
-            event?.flags = [.maskCommand, .maskShift]
-            event?.post(tap: .cghidEventTap)
+            guard let event = CGEvent(keyboardEventSource: nil, virtualKey: key, keyDown: down) else { return }
+            event.flags = [.maskCommand, .maskShift]
+            send(event)
         }
     }
 
-    // macOS has no public call for these two. If one is missing, the shape does nothing.
+    /// The app, or its website if it is not installed.
+    static func openWhatsApp() {
+        let workspace = NSWorkspace.shared
+        if let app = workspace.urlForApplication(withBundleIdentifier: "net.whatsapp.WhatsApp") {
+            workspace.openApplication(at: app, configuration: NSWorkspace.OpenConfiguration())
+        } else if let site = URL(string: "https://web.whatsapp.com") {
+            workspace.open(site)
+        }
+    }
+
+    /// Brings Safari forward, then presses its own ⇧⌘N. The keys go to Safari alone,
+    /// and only once it is in front.
+    @MainActor
+    static func openPrivateSafari() {
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Safari") else { return }
+        Task { @MainActor in
+            guard let safari = try? await NSWorkspace.shared.openApplication(
+                at: url, configuration: NSWorkspace.OpenConfiguration()) else { return }
+            for _ in 0..<50 {
+                try? await Task.sleep(for: .milliseconds(100))
+                guard safari.isFinishedLaunching, safari.isActive else { continue }
+                try? await Task.sleep(for: .milliseconds(250)) // its menus are ready a moment later
+                shiftCommand(45) { $0.postToPid(safari.processIdentifier) } // 45 is the N key
+                return
+            }
+        }
+    }
+
+    // macOS has no public call for these two. If one is missing, the action does nothing.
 
     static func toggleDesktop() {
         typealias Call = @convention(c) (CFString, Int32) -> Int32

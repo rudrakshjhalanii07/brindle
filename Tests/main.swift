@@ -77,6 +77,30 @@ check(draw(round(0, 325)) == [.shape(.circle)], "circle not quite closed")
 check(draw(round(0, 400)) == [.shape(.circle)], "circle that overlaps")
 check(draw(round(0, 360, w: 0.3, h: 0.2)) == [.shape(.circle)], "oval")
 check(draw(stroke(ell, steps: 6)) == [.shape(.l)], "fast L")
+
+let bow = stroke((0...30).map { i in
+    let a = (90 - 180 * Double(i) / 30) * .pi / 180
+    return (0.6 + 0.35 * cos(a), 0.42 + 0.25 * sin(a))
+}, steps: 1)
+let dee = stroke([(0.6, 0.17), (0.6, 0.67)]) + bow
+let doubleu = [(0.4, 0.65), (0.55, 0.2), (0.7, 0.6), (0.85, 0.2), (1.0, 0.65)]
+let em = doubleu.map { ($0.0, 0.85 - $0.1) }
+func shaky(_ line: [Spot], _ w: Double) -> [Spot] {
+    line.enumerated().map { Spot(x: $1.x + w * sin(Double($0) * 1.3) / ShapeReader.aspect, y: $1.y + w * cos(Double($0) * 1.7)) }
+}
+for w in [0, 0.004, 0.008] {
+    check(draw(stroke(doubleu, wobble: w)) == [.shape(.w)], "W, wobble \(w)")
+    check(draw(stroke(em, wobble: w)) == [.shape(.m)], "M, wobble \(w)")
+    check(draw(stroke([(0.4, 0.65)] + em, wobble: w)) == [.shape(.m)], "M from the top of its first leg, wobble \(w)")
+    check(draw(shaky(dee, w)) == [.shape(.d)], "D from the bottom, wobble \(w)")
+    check(draw(shaky(dee.reversed(), w)) == [.shape(.d)], "D the other way, wobble \(w)")
+    check(draw(shaky(stroke([(0.6, 0.67), (0.6, 0.17)]) + dee, w)) == [.shape(.d)], "D back up its side, wobble \(w)")
+}
+check(draw(stroke([(0.4, 0.65), (0.55, 0.2), (0.7, 0.42), (0.85, 0.2), (1.0, 0.65)])) == [.shape(.w)], "W with a low middle")
+e = pad(); for s in stroke(ell) { _ = e.update(f(s.x, s.y)) }
+check(e.preview == .l, "the shape is known before the finger lifts")
+check(Set(Shape.allCases.map(\.action)).count == Shape.allCases.count, "each shape has its own action")
+
 let nothing: [(String, [Spot])] = [
     ("line across", stroke([(0.4, 0.4), (1.1, 0.4)])), ("line down", stroke([(0.8, 0.7), (0.8, 0.1)])),
     ("diagonal", stroke([(0.4, 0.7), (1.0, 0.1)])), ("tiny circle", round(0, 360, w: 0.05, h: 0.05)),
@@ -86,7 +110,13 @@ let nothing: [(String, [Spot])] = [
     ("tick", stroke([(0.6, 0.35), (0.7, 0.2), (1.0, 0.7)])),
     ("backward L", stroke([(0.9, 0.65), (0.9, 0.2), (0.6, 0.2)])), ("L from its foot", stroke(ell.reversed())),
     ("Z", stroke([(0.5, 0.65), (1.0, 0.65), (0.5, 0.2), (1.0, 0.2)])),
-    ("W", stroke([(0.4, 0.65), (0.55, 0.2), (0.7, 0.6), (0.85, 0.2), (1.0, 0.65)])),
+    ("N", stroke([(0.6, 0.2), (0.6, 0.65), (0.9, 0.2), (0.9, 0.65)])),
+    ("six-stroke zigzag", stroke([(0.3, 0.2), (0.45, 0.65), (0.6, 0.2), (0.75, 0.65), (0.9, 0.2), (1.05, 0.65), (1.2, 0.2)])),
+    ("square", stroke([(0.6, 0.65), (0.6, 0.2), (1.05, 0.2), (1.05, 0.65), (0.6, 0.65)])),
+    ("triangle pointing right", stroke([(0.6, 0.65), (0.6, 0.2), (1.0, 0.42), (0.6, 0.65)])),
+    ("bow with no side", bow),
+    ("P", stroke([(0.6, 0.1), (0.6, 0.7), (0.85, 0.65), (0.85, 0.45), (0.6, 0.4)])),
+    ("backward D", dee.map { Spot(x: 1 - $0.x, y: $0.y) }),
     ("scribble", stroke([(0.4, 0.3), (1.0, 0.6), (0.5, 0.65), (0.9, 0.15), (0.6, 0.6), (1.1, 0.3)])),
 ]
 for (name, line) in nothing { check(draw(line).isEmpty, "\(name) does nothing, got \(draw(line))") }
@@ -101,4 +131,26 @@ check(e.update([]).isEmpty, "a second finger cancels the shape")
 e = pad(); for s in stroke([(0.05, 0.65), (0.05, 0.2), (0.4, 0.2)]) { for case .shape in e.update(f(s.x, s.y)) { check(false, "slider drew") } }
 check(e.update([]).isEmpty, "a line that starts on a slider is not a shape")
 e = pad(); _ = e.update(f(0.5, 0.4)); check(e.update([]).isEmpty, "a tap in the middle is not a shape")
+
+// Button choices.
+var b = ButtonChoices()
+check(b.actions == [.recordWindow, .playPause, .fullScreenshot], "standard buttons")
+b.set(.mute, at: 0); b.set(.nothing, at: 2); b.set(.lock, at: 9)
+check(b.actions == [.mute, .playPause, .nothing], "each button changes alone")
+check(ButtonChoices(saved: b.saved) == b, "choices survive a restart")
+check(ButtonChoices(saved: []) == ButtonChoices(), "nothing saved gives the standard buttons")
+check(ButtonChoices(saved: ["lock", "gone", "next", "mute"]).actions == [.lock, .playPause, .next], "bad saved data is ignored")
+check(b.action(at: 9) == .nothing && b.action(at: -1) == .nothing, "no such button does nothing")
+check(ButtonChoices.names.count == PadLayout().buttons && ButtonChoices.standard.count == PadLayout().buttons, "one choice per button")
+
+// Colours from the wallpaper.
+let grey = (0..<100).map { RGB(Double($0) / 100, Double($0) / 100, Double($0) / 100) }
+check(Palette.from(grey) == .silver, "a black-and-white picture gives silver")
+check(Palette.from([]) == nil, "no picture, no colour")
+for hue in stride(from: 0.0, to: 1.0, by: 0.05) {
+    let p = Palette.from(grey + [RGB](repeating: RGB(hue: hue, saturation: 0.7, value: 0.8), count: 60))!
+    let away = p.bright.hsv.h - hue
+    check(abs(away - away.rounded()) < 0.02, "keeps the picture's colour, hue \(hue)")
+    check(p.bright.contrast(with: Palette.ground) >= 7, "easy to see on the dark pad, hue \(hue)")
+}
 print(failures == 0 ? "All \(checks) checks passed" : "\(failures) of \(checks) failed"); exit(failures == 0 ? 0 : 1)

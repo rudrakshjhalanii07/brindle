@@ -23,15 +23,21 @@ final class Controller {
         }
     }
 
+    var buttons = ButtonChoices(saved: UserDefaults.standard.stringArray(forKey: "buttons") ?? []) {
+        didSet { UserDefaults.standard.set(buttons.saved, forKey: "buttons") }
+    }
+
     private var engine = PadEngine()
     private var gate = HoldGate()
     private var clicks = ClickGate()
     private var fingersDown = false
     private var tap: CFMachPort?
     private var generation: UInt64 = 0
-    private let log = Logger(subsystem: "dev.holdpad.app", category: "permission")
+    private let log = Logger(subsystem: "dev.brindle.app", category: "permission")
     private var lastHealth = ""
     private lazy var overlay = Overlay()
+    let recorder = WindowRecorder()
+    let wallpaper = Wallpaper()
     private var overlayTimer: Timer?
     private var brightness: Double?
     private var volume: Double?
@@ -79,16 +85,38 @@ final class Controller {
             volume = min(1, max(0, level + change))
             Volume.set(volume ?? level)
         case .press(let index):
-            let keys: [MediaKey] = [.previous, .playPause, .next]
-            if keys.indices.contains(index) { keys[index].press() }
-        case .shape(.circle):
+            run(buttons.action(at: index))
+        case .shape(let shape): run(shape.action)
+        }
+    }
+
+    private func run(_ action: PadAction) {
+        switch action {
+        case .previous: MediaKey.previous.press()
+        case .playPause: MediaKey.playPause.press()
+        case .next: MediaKey.next.press()
+        case .mute: MediaKey.mute.press()
+        case .screenshot:
             turnPadOff() // the pointer is needed to choose the area
-            ShapeAction.screenshotArea()
-        case .shape(.v):
-            ShapeAction.toggleDesktop()
-        case .shape(.l):
+            SystemAction.screenshotArea()
+        case .fullScreenshot:
+            turnPadOff() // and take the picture of the pad off the screen first
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { SystemAction.screenshotAll() }
+        case .recordWindow:
+            // macOS may ask for permission, and that needs the pointer.
+            if !CGPreflightScreenCaptureAccess() { turnPadOff() }
+            recorder.toggle()
+        case .whatsApp:
+            turnPadOff()
+            SystemAction.openWhatsApp()
+        case .privateSafari:
+            turnPadOff()
+            SystemAction.openPrivateSafari()
+        case .desktop: SystemAction.toggleDesktop()
+        case .lock:
             turnPadOff() // the key's release may never reach us from the lock screen
-            ShapeAction.lockScreen()
+            SystemAction.lockScreen()
+        case .nothing: break
         }
     }
 
@@ -215,11 +243,14 @@ final class Controller {
         volume = Volume.get()
         refreshOverlay()
         overlay.show()
+        wallpaper.refresh()
     }
 
-    private func refreshOverlay() {
-        overlay.update(layout: engine.layout, zone: engine.zone, finger: engine.finger, line: engine.line,
-                       brightness: brightness, volume: volume)
+    func refreshOverlay() {
+        guard engine.held else { return }
+        overlay.update(PadPicture(layout: engine.layout, buttons: buttons, zone: engine.zone, finger: engine.finger,
+                                  line: engine.line, preview: engine.preview, brightness: brightness, volume: volume,
+                                  recording: recorder.active, palette: wallpaper.palette))
     }
 }
 

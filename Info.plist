@@ -1,12 +1,16 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-<key>CFBundleName</key><string>HoldPad</string>
-<key>CFBundleExecutable</key><string>HoldPad</string>
-<key>CFBundleIdentifier</key><string>dev.holdpad.app</string>
+<key>CFBundleName</key><string>Brindle</string>
+<key>CFBundleExecutable</key><string>Brindle</string>
+<key>CFBundleIdentifier</key><string>dev.brindle.app</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>0.1</string>
-<key>CFBundleVersion</key><string>1</string>
+<key>CFBundleShortVersionString</key><string>0.2</string>
+<key>CFBundleVersion</key><string>2</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
+<key>CFBundleIconFile</key><string>Brindle</string>
+<key>NSDownloadsFolderUsageDescription</key><string>Brindle reads your wallpaper picture to match its colours.</string>
+<key>NSDesktopFolderUsageDescription</key><string>Brindle reads your wallpaper picture to match its colours.</string>
+<key>NSDocumentsFolderUsageDescription</key><string>Brindle reads your wallpaper picture to match its colours.</string>
 <key>LSUIElement</key><true/>
 </dict></plist>

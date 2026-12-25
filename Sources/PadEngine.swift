@@ -65,6 +65,9 @@ struct PadEngine {
         return zone != .middle
     }
 
+    /// What the line would do if the finger lifted now.
+    var preview: Shape? { ShapeReader.read(line) }
+
     /// A real click in the middle is a click, so that touch cannot also be a shape.
     mutating func middleClicked() {
         guard zone == .middle else { return }
@@ -159,7 +162,7 @@ struct ClickGate {
     mutating func swallowUp() -> Bool { defer { swallowing = false }; return swallowing }
 }
 
-enum Shape: Equatable { case circle, v, l }
+enum Shape: Equatable, CaseIterable { case circle, v, l, m, w, d }
 
 struct Spot: Equatable {
     var x: Double
@@ -183,8 +186,57 @@ enum ShapeReader {
               let bottom = ys.min(), let top = ys.max() else { return nil }
         let width = right - left, height = top - bottom
         guard hypot(width, height) >= minimumSize else { return nil }
+        // Stretched to a unit square, so narrow and wide drawings read the same.
+        let unit = spots.map { Spot(x: ($0.x - left) / max(width, 1e-9), y: ($0.y - bottom) / max(height, 1e-9)) }
+        if isD(unit, width: width, height: height) { return .d }
+        if isBox(unit) { return nil }
         if isCircle(spots, left: left, bottom: bottom, width: width, height: height) { return .circle }
-        return corner(spots)
+        return corner(spots) ?? zigzag(unit, width: width, height: height)
+    }
+
+    /// A straight left side and one round bow to the right, drawn in any order.
+    private static func isD(_ s: [Spot], width: Double, height: Double) -> Bool {
+        guard width >= 0.35 * height, height >= 0.35 * width else { return false }
+        func gap(_ x: Double, _ y: Double) -> Double { s.map { distance($0, Spot(x: x, y: y)) }.min() ?? 1 }
+        // Sharp on the left, rounded on the right. A circle is round everywhere, a box nowhere,
+        // and a triangle pointing right cuts its right corners off much further.
+        guard gap(0, 0) <= 0.15, gap(0, 1) <= 0.15,
+              (0.15...0.39).contains(gap(1, 0)), (0.15...0.39).contains(gap(1, 1)) else { return false }
+        let side = { (p: Spot) in p.x <= 0.15 }
+        guard s.contains(where: { side($0) && (0.35...0.65).contains($0.y) }) else { return false }
+        return s.allSatisfy { side($0) || abs(hypot($0.x, ($0.y - 0.5) * 2) - 1) <= 0.28 }
+    }
+
+    private static func isBox(_ s: [Spot]) -> Bool {
+        [(0.0, 0.0), (0, 1), (1, 0), (1, 1)].allSatisfy { corner in
+            s.contains { distance($0, Spot(x: corner.0, y: corner.1)) <= 0.12 }
+        }
+    }
+
+    /// M and W go up and down four times while moving steadily sideways.
+    private static func zigzag(_ s: [Spot], width: Double, height: Double) -> Shape? {
+        guard width >= 0.4 * height, height >= 0.3 * width else { return nil }
+        // Keep only the peaks and dips, ignoring wobbles smaller than a fifth of the height.
+        var turns = [s[0]], far = s[0], rising: Bool?
+        for p in s.dropFirst() {
+            if let up = rising {
+                if up ? p.y >= far.y : p.y <= far.y { far = p; continue }
+                if abs(p.y - far.y) >= 0.2 { turns.append(far); far = p; rising = !up }
+            } else if abs(p.y - s[0].y) >= 0.2 {
+                rising = p.y > s[0].y; far = p
+            }
+        }
+        turns.append(far)
+        guard let lastRising = rising else { return nil }
+        let strokes = turns.count - 1
+        let steps = zip(turns, turns.dropFirst()).map { (across: $1.x - $0.x, up: abs($1.y - $0.y)) }
+        let sideways: Double = turns[strokes].x > turns[0].x ? 1 : -1
+        guard steps.allSatisfy({ $0.across * sideways >= -0.08 && $0.up >= 0.3 }),
+              steps[0].up >= 0.55, steps[strokes - 1].up >= 0.55 else { return nil }
+        if strokes == 4 { return lastRising ? .w : .m }
+        // An M that starts at the top of its first leg: down, then back up the same line.
+        if strokes == 5, !lastRising, abs(steps[0].across) <= 0.3, abs(steps[1].across) <= 0.3 { return .m }
+        return nil
     }
 
     /// Ends near where it began, turns about once, and stays round. Either direction.
