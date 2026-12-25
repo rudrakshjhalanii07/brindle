@@ -66,6 +66,31 @@ Choose what each button and shape does in **Settings**, from the menu bar icon. 
 - the settings window
 - the name, icon and on-screen design
 
+## What's next
+
+These are designed or planned, and not built yet.
+
+**A layout for each app.** The pad will change with the app in front. The first two layouts:
+
+| Control | Safari | Spotify |
+|---|---|---|
+| Top left | Previous tab | Previous track |
+| Top middle | New tab | Play or pause |
+| Top right | Next tab | Next track |
+| Circle | Reload the page | Repeat |
+| W | Close the tab | Shuffle |
+| V | Reopen the closed tab | Like the song |
+
+- The edges, L, M and D stay the same in every app, so L always locks the screen.
+- The pad will show the app's name, a label on each button, and the shapes that are different there.
+- Settings will let you change each app's layout or turn it off. Every other app keeps the normal pad.
+
+**A layout for each website.** In Safari, the pad will also be able to change with the site in the current tab. On YouTube, for example, the buttons could skip back, play or pause, and skip forward, with the circle for full screen.
+
+- W and V will still close and reopen tabs on every site.
+- Brindle will only compare the site's name with your list. It will not save the address or send it anywhere.
+- Website shortcuts are often single letters, so Brindle will not send them while you are in a text box.
+
 ## Status
 
 Version 0.2, tested on one MacBook running macOS 26.5. The sliders, buttons, all six shapes, window recording, wallpaper colours, the settings window, permission checks, and sleep and wake have all been tested by hand.
