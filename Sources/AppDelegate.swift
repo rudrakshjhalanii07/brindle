@@ -4,6 +4,7 @@ import AppKit
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var item: NSStatusItem?
     private var timer: Timer?
+    private let settings = SettingsWindow()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
@@ -17,7 +18,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self?.showIcon()
             Controller.shared.refreshOverlay()
         }
-        Controller.shared.wallpaper.onChange = { Controller.shared.refreshOverlay() }
+        Controller.shared.wallpaper.onChange = { [weak self] in
+            Controller.shared.refreshOverlay()
+            self?.settings.paletteChanged()
+        }
+        NSApp.mainMenu = keysMenu()
         Controller.shared.wallpaper.refresh()
 
         Controller.shared.startTrackpad()
@@ -32,6 +37,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // macOS can replace the trackpad device across sleep.
         NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(woke),
             name: NSWorkspace.didWakeNotification, object: nil)
+    }
+
+    /// Never seen, but it makes ⌘W and ⌘Q work while the settings window is in front.
+    private func keysMenu() -> NSMenu {
+        let bar = NSMenu(), app = NSMenu(), window = NSMenu(title: "Window")
+        app.addItem(withTitle: "Quit Brindle", action: #selector(quit), keyEquivalent: "q").target = self
+        window.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        bar.addItem(withTitle: "", action: nil, keyEquivalent: "").submenu = app
+        bar.addItem(withTitle: "Window", action: nil, keyEquivalent: "").submenu = window
+        return bar
     }
 
     /// Brindle's mark, or a red dot while a window is being recorded.
@@ -65,23 +80,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if !controller.tapRunning { add(menu, "Open Accessibility Settings…", #selector(openSettings)) }
         if !controller.trackpadFound { add(menu, "Look for Trackpad Again", #selector(restartTrackpad)) }
         menu.addItem(.separator())
-        for key in HoldKey.allCases {
-            let entry = add(menu, "Hold \(key.title)", #selector(chooseKey(_:)))
-            entry.representedObject = key.rawValue
-            entry.state = key == controller.holdKey ? .on : .off
-        }
-        menu.addItem(.separator())
-        for (index, name) in ButtonChoices.names.enumerated() {
-            let current = controller.buttons.action(at: index)
-            let choices = NSMenu()
-            for action in PadAction.allCases {
-                let entry = add(choices, action.title, #selector(chooseAction(_:)))
-                entry.tag = index
-                entry.representedObject = action.rawValue
-                entry.state = action == current ? .on : .off
-            }
-            menu.addItem(withTitle: "\(name): \(current.title)", action: nil, keyEquivalent: "").submenu = choices
-        }
+        add(menu, "Settings…", #selector(showSettings))
         menu.addItem(.separator())
         add(menu, "Quit Brindle", #selector(quit))
     }
@@ -92,14 +91,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         entry.target = self
         return entry
     }
-    @objc private func chooseKey(_ sender: NSMenuItem) {
-        if let raw = sender.representedObject as? String, let key = HoldKey(rawValue: raw) { Controller.shared.holdKey = key }
-    }
-    @objc private func chooseAction(_ sender: NSMenuItem) {
-        if let raw = sender.representedObject as? String, let action = PadAction(rawValue: raw) {
-            Controller.shared.buttons.set(action, at: sender.tag)
-        }
-    }
+    @objc private func showSettings() { settings.show() }
     @objc private func stopRecording() { Controller.shared.recorder.stopNow() }
     @objc private func openSettings() { openPrivacy("Privacy_Accessibility") }
     @objc private func openRecordingSettings() { openPrivacy("Privacy_ScreenCapture") }

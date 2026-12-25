@@ -99,7 +99,15 @@ for w in [0, 0.004, 0.008] {
 check(draw(stroke([(0.4, 0.65), (0.55, 0.2), (0.7, 0.42), (0.85, 0.2), (1.0, 0.65)])) == [.shape(.w)], "W with a low middle")
 e = pad(); for s in stroke(ell) { _ = e.update(f(s.x, s.y)) }
 check(e.preview == .l, "the shape is known before the finger lifts")
-check(Set(Shape.allCases.map(\.action)).count == Shape.allCases.count, "each shape has its own action")
+check(Set(Shape.allCases.map { ShapeChoices().action(for: $0) }).count == Shape.allCases.count, "each shape starts with its own action")
+for shape in Shape.allCases { check(draw(shape.example) == [.shape(shape)], "the example \(shape) in settings is right") }
+var sc = ShapeChoices(); sc.set(.nothing, for: .l); sc.set(.next, for: .circle)
+check(sc.action(for: .l) == .nothing && sc.action(for: .circle) == .next && sc.action(for: .v) == .desktop, "each shape changes alone")
+check(ShapeChoices(saved: sc.saved) == sc, "shape choices survive a restart")
+check(ShapeChoices(saved: [:]) == ShapeChoices(), "nothing saved gives the standard shapes")
+check(ShapeChoices(saved: ["l": "gone", "star": "mute", "v": "lock"]).action(for: .l) == .lock
+      && ShapeChoices(saved: ["v": "mute"]).action(for: .v) == .mute, "bad saved shapes are ignored")
+check(PadEngine.gainRange.contains(PadEngine.standardGain) && PadEngine().gain == PadEngine.standardGain, "standard speed")
 
 let nothing: [(String, [Spot])] = [
     ("line across", stroke([(0.4, 0.4), (1.1, 0.4)])), ("line down", stroke([(0.8, 0.7), (0.8, 0.1)])),

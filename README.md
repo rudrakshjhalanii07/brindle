@@ -34,7 +34,9 @@ While you hold right ⌘:
 | W | Open WhatsApp |
 | D | Open a private Safari window |
 
-The top buttons can be changed from the menu bar. Recordings have no sound and are saved in `Movies/Brindle`.
+Choose what each button and shape does in **Settings**, from the menu bar icon. Recordings have no sound and are saved in `Movies/Brindle`.
+
+![The settings window, with a preview of the pad showing how to draw a D](docs/settings.png)
 
 ## How it was built
 
@@ -61,11 +63,12 @@ The top buttons can be changed from the menu bar. Recordings have no sound and a
 - the pointer safety checks
 - window recording, screenshots and the other actions
 - colours taken from the wallpaper
+- the settings window
 - the name, icon and on-screen design
 
 ## Status
 
-Version 0.2, tested on one MacBook running macOS 26.5. The sliders, circle, V, L, permission checks, and sleep and wake have been tested by hand. Window recording, M, W, D and wallpaper colours are new and still being tested.
+Version 0.2, tested on one MacBook running macOS 26.5. The sliders, buttons, all six shapes, window recording, wallpaper colours, the settings window, permission checks, and sleep and wake have all been tested by hand.
 
 If you use tap to click, tapping a button may also click whatever is under the pointer.
 

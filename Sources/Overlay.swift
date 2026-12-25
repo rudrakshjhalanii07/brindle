@@ -4,6 +4,7 @@ import AppKit
 struct PadPicture {
     var layout = PadLayout()
     var buttons = ButtonChoices()
+    var shapes = ShapeChoices()
     var zone: Zone?
     var finger: Finger?
     var line: [Spot] = []
@@ -170,8 +171,9 @@ final class PadView: NSView {
                 NSBezierPath(ovalIn: NSRect(x: p.x - r, y: p.y - r, width: 2 * r, height: 2 * r)).fill()
             }
         }
-        guard picture.zone == .middle, let shape = picture.preview else { return }
-        let font = NSFont.systemFont(ofSize: 12, weight: .semibold), title = shape.action.title
+        guard picture.zone == .middle, let shape = picture.preview,
+              picture.shapes.action(for: shape) != .nothing else { return }
+        let font = NSFont.systemFont(ofSize: 12, weight: .semibold), title = picture.shapes.action(for: shape).title
         let width = (title as NSString).size(withAttributes: [.font: font]).width + 26
         let pill = NSRect(x: rect.midX - width / 2, y: rect.minY + 10, width: width, height: 25)
         bright.setFill()

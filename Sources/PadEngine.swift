@@ -40,7 +40,9 @@ struct PadLayout {
 struct PadEngine {
     var layout = PadLayout()
     /// How far the level moves for a full-height slide.
-    var gain = 1.35
+    var gain = standardGain
+    static let standardGain = 1.35
+    static let gainRange = 0.6...2.4
     /// Travel ignored before a slider starts, so resting a finger changes nothing.
     var deadZone = 0.02
     /// A button press must not wander further than this.
@@ -162,7 +164,8 @@ struct ClickGate {
     mutating func swallowUp() -> Bool { defer { swallowing = false }; return swallowing }
 }
 
-enum Shape: Equatable, CaseIterable { case circle, v, l, m, w, d }
+/// The names are saved with your choices, so don't rename them.
+enum Shape: String, CaseIterable { case circle, v, l, m, w, d }
 
 struct Spot: Equatable {
     var x: Double

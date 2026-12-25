@@ -27,6 +27,22 @@ final class Controller {
         didSet { UserDefaults.standard.set(buttons.saved, forKey: "buttons") }
     }
 
+    var shapes = ShapeChoices(saved: UserDefaults.standard.dictionary(forKey: "shapes") as? [String: String] ?? [:]) {
+        didSet { UserDefaults.standard.set(shapes.saved, forKey: "shapes") }
+    }
+    /// How far a slide moves the level.
+    var gain: Double {
+        get { engine.gain }
+        set {
+            engine.gain = min(PadEngine.gainRange.upperBound, max(PadEngine.gainRange.lowerBound, newValue))
+            UserDefaults.standard.set(engine.gain, forKey: "gain")
+        }
+    }
+
+    private init() {
+        if let saved = UserDefaults.standard.object(forKey: "gain") as? Double, saved.isFinite { gain = saved }
+    }
+
     private var engine = PadEngine()
     private var gate = HoldGate()
     private var clicks = ClickGate()
@@ -86,7 +102,7 @@ final class Controller {
             Volume.set(volume ?? level)
         case .press(let index):
             run(buttons.action(at: index))
-        case .shape(let shape): run(shape.action)
+        case .shape(let shape): run(shapes.action(for: shape))
         }
     }
 
@@ -261,7 +277,7 @@ final class Controller {
 
     func refreshOverlay() {
         guard engine.held else { return }
-        overlay.update(PadPicture(layout: engine.layout, buttons: buttons, zone: engine.zone, finger: engine.finger,
+        overlay.update(PadPicture(layout: engine.layout, buttons: buttons, shapes: shapes, zone: engine.zone, finger: engine.finger,
                                   line: engine.line, preview: engine.preview, brightness: brightness, volume: volume,
                                   recording: recorder.active, palette: wallpaper.palette))
     }
