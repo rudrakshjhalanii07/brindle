@@ -1,4 +1,5 @@
 import AppKit
+import os
 
 enum HoldKey: String, CaseIterable {
     case rightCommand, rightOption
@@ -28,6 +29,8 @@ final class Controller {
     private var fingersDown = false
     private var tap: CFMachPort?
     private var generation: UInt64 = 0
+    private let log = Logger(subsystem: "dev.holdpad.app", category: "permission")
+    private var lastHealth = ""
     private lazy var overlay = Overlay()
     private var overlayTimer: Timer?
     private var brightness: Double?
@@ -47,14 +50,20 @@ final class Controller {
         guard token == generation else { return }
         fingersDown = !fingers.isEmpty
         guard engine.held else { return }
-        // If the key's release was ever missed, never leave the pointer frozen.
-        if !CGEventSource.flagsState(.combinedSessionState).contains(holdKey.flag) {
-            gate.key(down: false)
-            sync()
-            return
-        }
+        if releaseIfKeyIsUp() { return }
         for event in engine.update(fingers) { perform(event) }
         refreshOverlay()
+    }
+
+    /// If the key's release was ever missed, never leave the pointer frozen.
+    /// Checked on every touch and on a timer, so a mouse user is not stuck either.
+    @discardableResult
+    func releaseIfKeyIsUp() -> Bool {
+        guard engine.held,
+              !CGEventSource.flagsState(.combinedSessionState).contains(holdKey.flag) else { return false }
+        gate.key(down: false)
+        sync()
+        return true
     }
 
     private func perform(_ event: PadEvent) {
@@ -90,6 +99,32 @@ final class Controller {
         CFRunLoopAddSource(CFRunLoopGetMain(), CFMachPortCreateRunLoopSource(nil, port, 0), .commonModes)
         CGEvent.tapEnable(tap: port, enable: true)
         tapRunning = true
+    }
+
+    /// Run on a timer. macOS can keep calling a running app trusted after its
+    /// permission is removed, so this also asks whether the tap is still on and
+    /// whether a new one is allowed. Any "no" lets go of all input.
+    func checkTap() {
+        guard let tap else { startTap(); return }
+        let trusted = AXIsProcessTrusted()
+        let enabled = CGEvent.tapIsEnabled(tap: tap)
+        let allowed = canCreateTap()
+        let health = "trusted=\(trusted) enabled=\(enabled) allowed=\(allowed)"
+        if health != lastHealth {
+            lastHealth = health
+            log.notice("\(health, privacy: .public) held=\(self.engine.held, privacy: .public)")
+        }
+        if !(trusted && enabled && allowed) { stopTap() }
+    }
+
+    /// Makes a tap that is thrown away unused. macOS refuses it without permission.
+    private func canCreateTap() -> Bool {
+        guard let probe = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .tailAppendEventTap,
+            options: .defaultTap, eventsOfInterest: CGEventMask(1) << CGEventMask(CGEventType.flagsChanged.rawValue),
+            callback: { _, _, event, _ in Unmanaged.passUnretained(event) }, userInfo: nil) else { return false }
+        CGEvent.tapEnable(tap: probe, enable: false)
+        CFMachPortInvalidate(probe)
+        return true
     }
 
     /// Permission was taken away: let go of all input at once.

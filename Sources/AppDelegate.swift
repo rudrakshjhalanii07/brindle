@@ -18,16 +18,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
         }
         checkPermission()
-        timer = Timer.scheduledTimer(timeInterval: 1.5, target: self, selector: #selector(checkPermission),
-                                     userInfo: nil, repeats: true)
+        let timer = Timer(timeInterval: 1.5, target: self, selector: #selector(checkPermission),
+                          userInfo: nil, repeats: true)
+        RunLoop.main.add(timer, forMode: .common) // keeps checking while a menu is open
+        self.timer = timer
         // macOS can replace the trackpad device across sleep.
         NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(woke),
             name: NSWorkspace.didWakeNotification, object: nil)
     }
 
     @objc private func checkPermission() {
-        if AXIsProcessTrusted() { Controller.shared.startTap() }
-        else if Controller.shared.tapRunning { Controller.shared.stopTap() }
+        Controller.shared.releaseIfKeyIsUp()
+        Controller.shared.checkTap()
     }
     @objc private func woke() { perform(#selector(restartTrackpad), with: nil, afterDelay: 1) }
     @objc private func restartTrackpad() { Controller.shared.startTrackpad() }
