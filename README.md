@@ -46,7 +46,7 @@ The top buttons can be changed from the menu bar. Recordings have no sound and a
 
 ![The pad in a teal theme while changing the volume](docs/pad-slider.png)
 
-**Testing.** The gesture and colour rules do not depend on the Mac's interface, so they are tested on their own with 144 checks. These include wobbly drawings and lines that must do nothing.
+**Testing.** The gesture and colour rules do not depend on the Mac's interface, so they are tested on their own with more than 6,000 checks. Every shape is drawn at many sizes, tilts, proportions and speeds with a shaky hand, next to look-alikes that must do nothing. In 20,000 random scribbles, fewer than 2% were read as a shape, and 5 as the L that locks the screen.
 
 ## Credits, and what is new
 
@@ -83,7 +83,7 @@ Then allow Brindle under **Privacy & Security → Accessibility**. Recording win
 
 Run the checks:
 
-    swiftc Sources/PadEngine.swift Sources/PadAction.swift Sources/Palette.swift Tests/main.swift -o /tmp/padtests && /tmp/padtests
+    swiftc -O Sources/PadEngine.swift Sources/PadAction.swift Sources/Palette.swift Tests/main.swift -o /tmp/padtests && /tmp/padtests
 
 Redraw the icon:
 

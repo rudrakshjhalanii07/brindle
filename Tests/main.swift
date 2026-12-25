@@ -153,4 +153,220 @@ for hue in stride(from: 0.0, to: 1.0, by: 0.05) {
     check(abs(away - away.rounded()) < 0.02, "keeps the picture's colour, hue \(hue)")
     check(p.bright.contrast(with: Palette.ground) >= 7, "easy to see on the dark pad, hue \(hue)")
 }
+
+// MARK: The sweep. Every shape at many sizes, tilts, proportions, speeds and places, with shaky hands.
+
+/// The same "random" numbers every run, so a failure can be repeated.
+struct Dice {
+    var state: UInt64
+    mutating func roll(_ low: Double, _ high: Double) -> Double {
+        state = state &* 6364136223846793005 &+ 1442695040888963407
+        return low + (high - low) * Double(state >> 11) / Double(1 << 53)
+    }
+}
+typealias Outline = [(Double, Double)]
+func arc(_ from: Double, _ to: Double, x: Double, y: Double, w: Double, h: Double) -> Outline {
+    (0...40).map { let a = (from + (to - from) * Double($0) / 40) * .pi / 180; return (x + w * cos(a), y + h * sin(a)) }
+}
+/// Outlines in a box one unit high, centred on nothing in particular; `drawn` places them.
+let outlines: [(Shape, String, Outline)] = [
+    (.circle, "from the top", arc(90, 450, x: 0.5, y: 0.5, w: 0.5, h: 0.5)),
+    (.circle, "from the side, backwards", arc(180, -180, x: 0.5, y: 0.5, w: 0.5, h: 0.5)),
+    (.circle, "left a little open", arc(70, 400, x: 0.5, y: 0.5, w: 0.5, h: 0.5)),
+    (.v, "from the left", [(0, 1), (0.45, 0), (0.9, 1)]), (.v, "from the right", [(0.9, 1), (0.45, 0), (0, 1)]),
+    (.l, "plain", [(0, 1), (0, 0), (0.65, 0)]), (.l, "short foot", [(0, 1), (0, 0), (0.48, 0)]),
+    (.m, "sharp", [(0, 0), (0.25, 1), (0.5, 0.3), (0.75, 1), (1, 0)]),
+    (.m, "with its first leg", [(0, 1), (0, 0), (0.06, 1), (0.5, 0.25), (0.94, 1), (1, 0)]),
+    (.w, "sharp", [(0, 1), (0.25, 0), (0.5, 0.7), (0.75, 0), (1, 1)]),
+    (.w, "from the right", [(1, 1), (0.75, 0), (0.5, 0.7), (0.25, 0), (0, 1)]),
+    (.d, "from the bottom", [(0, 0), (0, 1)] + arc(90, -90, x: 0, y: 0.5, w: 0.75, h: 0.5)),
+    (.d, "side drawn twice", [(0, 1), (0, 0), (0, 1)] + arc(90, -90, x: 0, y: 0.5, w: 0.75, h: 0.5)),
+]
+/// Sizes a hand would draw it: `size` is its height on the trackpad, `tilt` in degrees, `speed` in heights per frame.
+func drawn(_ o: Outline, size: Double, stretch: Double = 1, tilt: Double = 0, speed: Double = 0.03,
+           shake: Double = 0, at centre: (Double, Double) = (0.5, 0.4), dice: inout Dice) -> [Spot] {
+    let mx = (o.map(\.0).min()! + o.map(\.0).max()!) / 2, my = (o.map(\.1).min()! + o.map(\.1).max()!) / 2
+    let a = tilt * .pi / 180
+    let path = o.map { p -> (Double, Double) in
+        let x = (p.0 - mx) * size * stretch, y = (p.1 - my) * size
+        return (centre.0 * ShapeReader.aspect + x * cos(a) - y * sin(a), centre.1 + x * sin(a) + y * cos(a))
+    }
+    var out: [Spot] = []
+    for (p, q) in zip(path, path.dropFirst()) {
+        let n = max(1, Int((hypot(q.0 - p.0, q.1 - p.1) / speed).rounded()))
+        for i in 0..<n {
+            let t = Double(i) / Double(n)
+            out.append(Spot(x: (p.0 + (q.0 - p.0) * t + dice.roll(-shake, shake)) / ShapeReader.aspect,
+                            y: p.1 + (q.1 - p.1) * t + dice.roll(-shake, shake)))
+        }
+    }
+    out.append(Spot(x: path.last!.0 / ShapeReader.aspect, y: path.last!.1))
+    return out
+}
+var dice = Dice(state: 7)
+for (shape, how, o) in outlines {
+    var missed: [String] = [], tried = 0
+    for size in [0.32, 0.45, 0.55] { for stretch in [0.8, 1, 1.25] { for tilt in [-8.0, 0, 8] {
+        for speed in [0.008, 0.03, 0.06] { for shake in [0, 0.006] {
+            tried += 1; checks += 1
+            let got = draw(drawn(o, size: size, stretch: stretch, tilt: tilt, speed: speed, shake: shake, dice: &dice))
+            if got != [.shape(shape)] { failures += 1; missed.append("size \(size) stretch \(stretch) tilt \(tilt) speed \(speed) shake \(shake) -> \(got)") }
+        } }
+    } } }
+    if !missed.isEmpty { print("FAIL \(shape) \(how): \(missed.count) of \(tried)"); missed.prefix(4).forEach { print("    ", $0) } }
+}
+
+// Look-alikes, swept the same way. None of these may run anything.
+let lookalikes: [(String, Outline)] = [
+    ("C", arc(50, 310, x: 0.5, y: 0.5, w: 0.5, h: 0.5)), ("half circle", arc(0, 180, x: 0.5, y: 0.5, w: 0.5, h: 0.5)),
+    ("S", arc(30, 270, x: 0.3, y: 0.75, w: 0.3, h: 0.25) + arc(90, -150, x: 0.3, y: 0.25, w: 0.3, h: 0.25)),
+    ("figure eight", arc(-90, 270, x: 0.3, y: 0.75, w: 0.25, h: 0.25) + arc(90, -270, x: 0.3, y: 0.25, w: 0.25, h: 0.25)),
+    ("two loops", arc(0, 720, x: 0.5, y: 0.5, w: 0.5, h: 0.5)),
+    ("N", [(0, 0), (0, 1), (0.7, 0), (0.7, 1)]), ("Z", [(0, 1), (0.8, 1), (0, 0), (0.8, 0)]),
+    ("upside-down V", [(0, 0), (0.45, 1), (0.9, 0)]), ("tick", [(0, 0.35), (0.25, 0), (0.8, 1)]),
+    ("backward L", [(0.65, 1), (0.65, 0), (0, 0)]), ("upside-down L", [(0, 0), (0, 1), (0.65, 1)]),
+    ("arrow right", [(0, 1), (0.6, 0.5), (0, 0)]), ("arrow left", [(0.6, 1), (0, 0.5), (0.6, 0)]),
+    ("square", [(0, 1), (0, 0), (1, 0), (1, 1), (0, 1)]), ("triangle", [(0.5, 1), (0, 0), (1, 0), (0.5, 1)]),
+    ("triangle pointing right", [(0, 1), (0, 0), (0.8, 0.5), (0, 1)]),
+    ("line down", [(0, 1), (0, 0)]), ("slope", [(0, 1), (1, 0)]),
+    ("P", [(0, 0), (0, 1)] + arc(90, -90, x: 0, y: 0.75, w: 0.5, h: 0.25)),
+    ("B", [(0, 0), (0, 1)] + arc(90, -90, x: 0, y: 0.75, w: 0.5, h: 0.25) + arc(90, -90, x: 0, y: 0.25, w: 0.6, h: 0.25)),
+    ("backward D", [(0.75, 0), (0.75, 1)] + arc(90, 270, x: 0.75, y: 0.5, w: 0.75, h: 0.5)),
+]
+for (name, o) in lookalikes {
+    var wrong: [String] = [], tried = 0
+    for size in [0.32, 0.45, 0.55] { for stretch in [0.8, 1, 1.25] { for tilt in [-8.0, 0, 8] { for shake in [0, 0.006] {
+        tried += 1; checks += 1
+        let got = draw(drawn(o, size: size, stretch: stretch, tilt: tilt, shake: shake, dice: &dice))
+        if !got.isEmpty { failures += 1; wrong.append("size \(size) stretch \(stretch) tilt \(tilt) shake \(shake) -> \(got)") }
+    } } } }
+    if !wrong.isEmpty { print("FAIL \(name) ran something: \(wrong.count) of \(tried)"); wrong.prefix(4).forEach { print("    ", $0) } }
+}
+
+// Twenty thousand random scribbles: curved wandering and jagged lines. Few may look like a shape by luck.
+var lucky = [String: Int](), scribbles = 0
+for round in 0..<20_000 {
+    var line: [Spot] = []
+    if round % 2 == 0 {
+        var x = dice.roll(0.3, 0.7), y = dice.roll(0.2, 0.6), way = dice.roll(0, 6.28), bend = 0.0
+        for _ in 0..<Int(dice.roll(20, 120)) {
+            bend = max(-0.5, min(0.5, bend + dice.roll(-0.15, 0.15))); way += bend
+            x = min(0.86, max(0.14, x + 0.012 * cos(way))); y = min(0.74, max(0.02, y + 0.02 * sin(way)))
+            line.append(Spot(x: x, y: y))
+        }
+    } else {
+        let corners = (0..<Int(dice.roll(5, 9))).map { _ in (dice.roll(0.25, 1.35), dice.roll(0.05, 0.73)) }
+        line = stroke(corners, steps: 12)
+    }
+    scribbles += 1
+    if let shape = ShapeReader.read(line) { lucky["\(shape)", default: 0] += 1 }
+}
+print("Scribbles read as a shape by luck, of \(scribbles):", lucky.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }.joined(separator: ", "))
+check(lucky.values.reduce(0, +) * 50 < scribbles, "under 2% of scribbles do anything")
+check(lucky["l", default: 0] * 1000 < scribbles, "under 0.1% of scribbles lock the screen")
+
+// Lines with nothing to measure must be safe, not just wrong.
+for line in [[], [Spot(x: 0.5, y: 0.5)], [Spot](repeating: Spot(x: 0.5, y: 0.5), count: 50),
+             (0..<50).map { Spot(x: 0.5, y: Double($0) / 100) }, (0..<50).map { Spot(x: Double($0) / 100, y: 0.5) },
+             (0..<5000).map { Spot(x: 0.5 + 0.2 * cos(Double($0)), y: 0.4 + 0.2 * sin(Double($0))) }] {
+    check(ShapeReader.read(line) == nil, "nothing to read in \(line.count) spots")
+}
+
+// Stopping a shape part way, at every point of every shape.
+for (shape, how, o) in outlines {
+    let line = drawn(o, size: 0.45, dice: &dice)
+    for cut in stride(from: 1, to: line.count, by: 3) {
+        func begun() -> PadEngine { var e = pad(); for s in line[..<cut] { _ = e.update(f(s.x, s.y)) }; return e }
+        func rest(_ e: inout PadEngine) -> [PadEvent] { var out: [PadEvent] = []; for s in line[cut...] { out += e.update(f(s.x, s.y)) }; return out + e.update([]) }
+        let here = line[cut]
+        var a = begun(); a.middleClicked()
+        check(rest(&a).isEmpty, "a click stops \(shape) \(how) at \(cut)")
+        a = begun(); _ = a.update(f(here.x, here.y) + f(0.3, 0.3, 2))
+        check(rest(&a).isEmpty, "a second finger stops \(shape) \(how) at \(cut)")
+        a = begun(); _ = a.update(f(here.x, here.y, 9))
+        check(rest(&a).isEmpty, "a different finger stops \(shape) \(how) at \(cut)")
+        a = begun(); a.setHeld(false, fingersDown: true)
+        check(rest(&a).isEmpty && a.line.isEmpty, "letting go of the key stops \(shape) \(how) at \(cut)")
+        a = begun(); a.setHeld(false, fingersDown: true); a.setHeld(true, fingersDown: true)
+        check(rest(&a).isEmpty, "pressing the key again does not resume \(shape) \(how) at \(cut)")
+        check(draw(line) == [.shape(shape)], "the next \(shape) still works")
+    }
+}
+
+// Sliders: any start on the edge, any wandering, and the changes add up to the distance moved.
+for side in [Side.left, .right] { for _ in 0..<300 {
+    e = pad()
+    let x = side == .left ? dice.roll(0, 0.12) : dice.roll(0.88, 1)
+    var y = dice.roll(0.05, 0.7), from: Double?, sum = 0.0, other = false
+    _ = e.update(f(x, y))
+    for _ in 0..<40 {
+        y = min(1, max(0, y + dice.roll(-0.05, 0.05)))
+        for event in e.update(f(dice.roll(0, 1), y)) {
+            switch event {
+            case .sliderBegan(side): if from != nil { other = true }; from = y
+            case .sliderMoved(side, let d): sum += d
+            default: other = true
+            }
+        }
+    }
+    check(!other && abs(sum - (from.map { y - $0 } ?? 0) * e.gain) < 1e-9, "\(side) slider adds up")
+    check(e.ownsClick && e.update([]).isEmpty, "\(side) slider owns its click and lifts silently")
+} }
+
+// Buttons: every place on the row, and exactly how far a finger may slip.
+for i in 0...100 {
+    let x = Double(i) / 100, want = min(2, Int(x * 3))
+    e = pad(); _ = e.update(f(x, 0.88)); check(e.ownsClick, "button owns its click at \(x)")
+    check(e.update([]) == [.press(want)], "button \(want) at \(x)")
+}
+for angle in stride(from: 0.0, to: 360, by: 15) {
+    let dx = cos(angle * .pi / 180), dy = sin(angle * .pi / 180)
+    e = pad(); _ = e.update(f(0.5, 0.88)); _ = e.update(f(0.5 + 0.07 * dx, 0.88 + 0.07 * dy))
+    check(e.update([]) == [.press(1)], "a small slip still presses, \(angle)")
+    e = pad(); _ = e.update(f(0.5, 0.88)); _ = e.update(f(0.5 + 0.09 * dx, 0.88 + 0.09 * dy)); _ = e.update(f(0.5, 0.88))
+    check(e.update([]).isEmpty, "a big slip does not, \(angle)")
+}
+check(PadLayout().zone(x: 0.5, y: 0.76) == .button(1) && PadLayout().zone(x: 0.5, y: 0.7599) == .middle, "row edge")
+check(PadLayout().zone(x: 0.12, y: 0.4) == .slider(.left) && PadLayout().zone(x: 0.1201, y: 0.4) == .middle, "slider edge")
+
+// Fifty thousand random touches, clicks and key changes. These must hold whatever happens.
+e = PadEngine(); var broken = "", touching = false, crowded = false
+for _ in 0..<50_000 {
+    var out: [PadEvent] = [], lifted = false
+    switch Int(dice.roll(0, 20)) {
+    case 0: e.setHeld(!e.held, fingersDown: touching); if touching { crowded = true }
+    case 1: e.middleClicked()
+    case 2, 3: out = e.update([]); lifted = true
+    case 4: out = e.update(f(dice.roll(0, 1), dice.roll(0, 1)) + f(0.5, 0.5, 2)); touching = true; crowded = true
+    case 5: out = e.update(f(.nan, .infinity)); touching = true; crowded = true
+    default: out = e.update(f(dice.roll(0, 1), dice.roll(0, 1))); touching = true
+    }
+    if !e.held && (!out.isEmpty || e.ownsClick || !e.line.isEmpty || e.finger != nil) { broken = "acted without the key" }
+    if crowded && !out.isEmpty { broken = "a spoiled touch acted" }
+    if out.count > 1 { broken = "two things at once" }
+    for event in out {
+        switch event {
+        case .press, .shape: if !lifted { broken = "acted before the lift" }
+        case .sliderMoved(_, let d): if !d.isFinite { broken = "bad slider change" }
+        case .sliderBegan: break
+        }
+    }
+    if lifted { touching = false; crowded = false }
+}
+check(broken.isEmpty, "random input: \(broken)")
+
+// The key and click gates against the plainest possible description of each.
+g = HoldGate(); c = ClickGate()
+var keyDown = false, typed = false, gatesAgree = true, ours = false
+for _ in 0..<10_000 {
+    switch Int(dice.roll(0, 5)) {
+    case 0: g.key(down: true); if !keyDown { typed = false }; keyDown = true
+    case 1: g.key(down: false); keyDown = false; typed = false
+    case 2: g.otherKeyPressed(); if keyDown { typed = true }
+    case 3: ours = dice.roll(0, 1) > 0.5; if c.swallowDown(owned: ours) != ours { gatesAgree = false }
+    default: if c.swallowUp() != ours { gatesAgree = false }; ours = false
+    }
+    if g.active != (keyDown && !typed) { gatesAgree = false }
+}
+check(gatesAgree, "key and click gates")
 print(failures == 0 ? "All \(checks) checks passed" : "\(failures) of \(checks) failed"); exit(failures == 0 ? 0 : 1)

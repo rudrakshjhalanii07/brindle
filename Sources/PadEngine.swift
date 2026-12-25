@@ -186,12 +186,26 @@ enum ShapeReader {
               let bottom = ys.min(), let top = ys.max() else { return nil }
         let width = right - left, height = top - bottom
         guard hypot(width, height) >= minimumSize else { return nil }
-        // Stretched to a unit square, so narrow and wide drawings read the same.
-        let unit = spots.map { Spot(x: ($0.x - left) / max(width, 1e-9), y: ($0.y - bottom) / max(height, 1e-9)) }
-        if isD(unit, width: width, height: height) { return .d }
-        if isBox(unit) { return nil }
+        // Hands rarely draw dead straight, so D, M and W are also tried turned a little each way.
+        let fine = evenly(line.map { Spot(x: $0.x * aspect, y: $0.y) }, count: 64)
+        let turned = [0.0, -5, 5, -10, 10].map { boxed(fine, turnedBy: $0) }
+        if turned.contains(where: { isD($0.spots, width: $0.width, height: $0.height) }) { return .d }
+        // Closed like a circle, but clearly something else.
+        let mirrored = { (s: [Spot]) in s.map { Spot(x: 1 - $0.x, y: $0.y) } }
+        if turned.contains(where: { isBox($0.spots) || isD(mirrored($0.spots), width: $0.width, height: $0.height) }) { return nil }
         if isCircle(spots, left: left, bottom: bottom, width: width, height: height) { return .circle }
-        return corner(spots) ?? zigzag(unit, width: width, height: height)
+        if let shape = corner(spots) { return shape }
+        return turned.lazy.compactMap { zigzag($0.spots, width: $0.width, height: $0.height) }.first
+    }
+
+    /// Turned by some degrees, then stretched to a unit square so narrow and wide drawings read the same.
+    private static func boxed(_ s: [Spot], turnedBy degrees: Double) -> (spots: [Spot], width: Double, height: Double) {
+        let c = cos(degrees * .pi / 180), n = sin(degrees * .pi / 180)
+        let t = s.map { Spot(x: $0.x * c - $0.y * n, y: $0.x * n + $0.y * c) }
+        let left = t.map(\.x).min() ?? 0, right = t.map(\.x).max() ?? 0
+        let bottom = t.map(\.y).min() ?? 0, top = t.map(\.y).max() ?? 0
+        let width = max(right - left, 1e-9), height = max(top - bottom, 1e-9)
+        return (t.map { Spot(x: ($0.x - left) / width, y: ($0.y - bottom) / height) }, width, height)
     }
 
     /// A straight left side and one round bow to the right, drawn in any order.
@@ -207,8 +221,9 @@ enum ShapeReader {
         return s.allSatisfy { side($0) || abs(hypot($0.x, ($0.y - 0.5) * 2) - 1) <= 0.28 }
     }
 
+    /// Reaches all four corners and keeps to the edges. (An M reaches them too, but crosses the middle.)
     private static func isBox(_ s: [Spot]) -> Bool {
-        [(0.0, 0.0), (0, 1), (1, 0), (1, 1)].allSatisfy { corner in
+        s.allSatisfy { min($0.x, 1 - $0.x, $0.y, 1 - $0.y) <= 0.15 } && [(0.0, 0.0), (0, 1), (1, 0), (1, 1)].allSatisfy { corner in
             s.contains { distance($0, Spot(x: corner.0, y: corner.1)) <= 0.12 }
         }
     }
