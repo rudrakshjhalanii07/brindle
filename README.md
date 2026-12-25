@@ -4,6 +4,7 @@ Hold right ⌘ and the trackpad becomes a control pad. Let go and it is normal a
 
 - Left edge: brightness. Right edge: volume.
 - Top row: previous, play/pause, next.
+- Middle, drawn with one finger: circle takes a screenshot of an area, V shows or hides the desktop, L locks the screen.
 - Middle: a normal click. Two-finger gestures stay with macOS.
 
 Build and open: `bash build.sh` (macOS 14 or later, Apple's Command Line Tools).
@@ -16,4 +17,4 @@ Check the gesture rules:
 
 `ThirdParty/MultitouchBridge` is from Kinara (https://github.com/0x1p0/kinara), MIT licence. Keep its licence file in anything you ship.
 
-Touch reading and brightness use private Apple frameworks, so this can be sold directly but not on the Mac App Store.
+Touch reading, brightness, showing the desktop and locking the screen use private Apple calls, so this can be sold directly but not on the Mac App Store.

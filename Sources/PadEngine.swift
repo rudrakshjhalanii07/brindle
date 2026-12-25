@@ -21,6 +21,7 @@ enum PadEvent: Equatable {
     case sliderBegan(Side)
     case sliderMoved(Side, Double) // signed change; 1.0 is the whole range
     case press(Int)
+    case shape(Shape)
 }
 
 struct PadLayout {
@@ -51,6 +52,9 @@ struct PadEngine {
     private var start: Finger?
     private var sliding = false
     private var wandered = false
+    /// The line drawn so far by a finger that started in the middle.
+    private(set) var line: [Spot] = []
+    private var clicked = false
     /// Set when a touch is not ours; everything is ignored until all fingers lift.
     private var waitForLift = false
 
@@ -59,6 +63,13 @@ struct PadEngine {
     var ownsClick: Bool {
         guard held, let zone else { return false }
         return zone != .middle
+    }
+
+    /// A real click in the middle is a click, so that touch cannot also be a shape.
+    mutating func middleClicked() {
+        guard zone == .middle else { return }
+        clicked = true
+        line = []
     }
 
     mutating func setHeld(_ value: Bool, fingersDown: Bool) {
@@ -82,6 +93,7 @@ struct PadEngine {
             self.start = now
             finger = now
             self.zone = layout.zone(x: now.x, y: now.y)
+            draw(now)
             return []
         }
         guard now.id == last.id else {
@@ -100,19 +112,28 @@ struct PadEngine {
             if hypot(now.x - start.x, now.y - start.y) > tapSlop { wandered = true }
             return []
         case .middle:
+            draw(now)
             return []
         }
+    }
+
+    private mutating func draw(_ now: Finger) {
+        guard zone == .middle, !clicked, line.count < ShapeReader.maximumSpots else { return }
+        if let last = line.last, hypot(now.x - last.x, now.y - last.y) < 0.004 { return }
+        line.append(Spot(x: now.x, y: now.y))
     }
 
     private mutating func lift() -> [PadEvent] {
         defer { clear(); waitForLift = false }
         if !waitForLift, !wandered, case .button(let index)? = zone { return [.press(index)] }
+        if !waitForLift, zone == .middle, let shape = ShapeReader.read(line) { return [.shape(shape)] }
         return []
     }
 
     private mutating func clear() {
         zone = nil; finger = nil; start = nil
         sliding = false; wandered = false
+        line = []; clicked = false
     }
 }
 
@@ -136,4 +157,100 @@ struct ClickGate {
     private var swallowing = false
     mutating func swallowDown(owned: Bool) -> Bool { swallowing = owned; return owned }
     mutating func swallowUp() -> Bool { defer { swallowing = false }; return swallowing }
+}
+
+enum Shape: Equatable { case circle, v, l }
+
+struct Spot: Equatable {
+    var x: Double
+    var y: Double
+}
+
+/// Names a drawn line, or gives nil when it is not clearly one of our shapes.
+enum ShapeReader {
+    /// A trackpad is wider than it is tall; without this a round circle looks squashed.
+    static let aspect = 1.6
+    /// Smallest shape, corner to corner, as a share of the trackpad's height.
+    static let minimumSize = 0.25
+    /// A line this long is a scribble.
+    static let maximumSpots = 1000
+
+    static func read(_ line: [Spot]) -> Shape? {
+        guard line.count >= 8, line.count < maximumSpots else { return nil }
+        let spots = evenly(line.map { Spot(x: $0.x * aspect, y: $0.y) }, count: 40)
+        let xs = spots.map(\.x), ys = spots.map(\.y)
+        guard spots.count == 40, let left = xs.min(), let right = xs.max(),
+              let bottom = ys.min(), let top = ys.max() else { return nil }
+        let width = right - left, height = top - bottom
+        guard hypot(width, height) >= minimumSize else { return nil }
+        if isCircle(spots, left: left, bottom: bottom, width: width, height: height) { return .circle }
+        return corner(spots)
+    }
+
+    /// Ends near where it began, turns about once, and stays round. Either direction.
+    private static func isCircle(_ s: [Spot], left: Double, bottom: Double, width: Double, height: Double) -> Bool {
+        guard min(width, height) >= 0.5 * max(width, height),
+              distance(s[0], s[s.count - 1]) <= 0.3 * hypot(width, height) else { return false }
+        var turn = 0.0
+        for i in 1..<(s.count - 1) {
+            let a = angle(s[i - 1], s[i]), b = angle(s[i], s[i + 1])
+            turn += remainder(b - a, 360)
+        }
+        guard (240...520).contains(abs(turn)) else { return false }
+        // Stretched to a square first, so an oval counts too.
+        let radii = s.map { hypot(($0.x - left) / width - 0.5, ($0.y - bottom) / height - 0.5) }
+        let mean = radii.reduce(0, +) / Double(radii.count)
+        let spread = (radii.map { ($0 - mean) * ($0 - mean) }.reduce(0, +) / Double(radii.count)).squareRoot()
+        return spread <= 0.16 * mean
+    }
+
+    /// V and L are two straight strokes; the corner is the spot furthest from the line joining the ends.
+    private static func corner(_ s: [Spot]) -> Shape? {
+        let first = s[0], last = s[s.count - 1]
+        guard let bend = s.indices.max(by: { offset(s[$0], first, last) < offset(s[$1], first, last) }),
+              bend > 3, bend < s.count - 4 else { return nil }
+        let one = distance(first, s[bend]), two = distance(s[bend], last)
+        guard straight(s[0...bend]), straight(s[bend...]) else { return nil }
+        let down = angle(first, s[bend]), out = angle(s[bend], last)
+        // L: down, then right.
+        if abs(down + 90) <= 18, abs(out) <= 18, (0.35...1.6).contains(two / one) { return .l }
+        // V: down, then up, keeping the same sideways direction. A short first stroke is a tick, not a V.
+        let forward = (-82 ... -35).contains(down) && (35...82).contains(out)
+        let backward = (-145 ... -98).contains(down) && (98...145).contains(out)
+        if forward || backward, (0.6...1.7).contains(two / one) { return .v }
+        return nil
+    }
+
+    private static func straight(_ part: ArraySlice<Spot>) -> Bool {
+        guard let a = part.first, let b = part.last else { return false }
+        return part.allSatisfy { offset($0, a, b) <= 0.13 * distance(a, b) }
+    }
+
+    /// The same line as evenly spaced spots, so drawing speed makes no difference.
+    private static func evenly(_ line: [Spot], count: Int) -> [Spot] {
+        let total = zip(line, line.dropFirst()).map { distance($0, $1) }.reduce(0, +)
+        guard total > 0 else { return [] }
+        let step = total / Double(count - 1)
+        var result = [line[0]], walked = 0.0
+        for (a, b) in zip(line, line.dropFirst()) {
+            let length = distance(a, b)
+            while result.count < count - 1, Double(result.count) * step <= walked + length, length > 0 {
+                let part = (Double(result.count) * step - walked) / length
+                result.append(Spot(x: a.x + (b.x - a.x) * part, y: a.y + (b.y - a.y) * part))
+            }
+            walked += length
+        }
+        result.append(line[line.count - 1])
+        return result
+    }
+
+    private static func distance(_ a: Spot, _ b: Spot) -> Double { hypot(b.x - a.x, b.y - a.y) }
+    /// Degrees: 0 is right, 90 is up, -90 is down.
+    private static func angle(_ a: Spot, _ b: Spot) -> Double { atan2(b.y - a.y, b.x - a.x) * 180 / .pi }
+    /// How far a spot lies from the straight line through a and b.
+    private static func offset(_ p: Spot, _ a: Spot, _ b: Spot) -> Double {
+        let length = distance(a, b)
+        guard length > 0 else { return distance(p, a) }
+        return abs((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)) / length
+    }
 }

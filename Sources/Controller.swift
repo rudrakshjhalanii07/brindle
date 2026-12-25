@@ -81,7 +81,21 @@ final class Controller {
         case .press(let index):
             let keys: [MediaKey] = [.previous, .playPause, .next]
             if keys.indices.contains(index) { keys[index].press() }
+        case .shape(.circle):
+            turnPadOff() // the pointer is needed to choose the area
+            ShapeAction.screenshotArea()
+        case .shape(.v):
+            ShapeAction.toggleDesktop()
+        case .shape(.l):
+            turnPadOff() // the key's release may never reach us from the lock screen
+            ShapeAction.lockScreen()
         }
+    }
+
+    /// Lets go of the pointer now; the pad stays off until the key is pressed again.
+    private func turnPadOff() {
+        gate.otherKeyPressed()
+        sync()
     }
 
     // MARK: Hold key
@@ -156,6 +170,7 @@ final class Controller {
             return false
         case .leftMouseDown:
             if clicks.swallowDown(owned: engine.ownsClick) { return true }
+            engine.middleClicked()
             plain(event)
             return false
         case .leftMouseUp:
@@ -203,7 +218,7 @@ final class Controller {
     }
 
     private func refreshOverlay() {
-        overlay.update(layout: engine.layout, zone: engine.zone, finger: engine.finger,
+        overlay.update(layout: engine.layout, zone: engine.zone, finger: engine.finger, line: engine.line,
                        brightness: brightness, volume: volume)
     }
 }

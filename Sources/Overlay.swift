@@ -28,10 +28,11 @@ final class Overlay {
     }
     func hide() { panel.orderOut(nil) }
 
-    func update(layout: PadLayout, zone: Zone?, finger: Finger?, brightness: Double?, volume: Double?) {
+    func update(layout: PadLayout, zone: Zone?, finger: Finger?, line: [Spot], brightness: Double?, volume: Double?) {
         view.padLayout = layout
         view.zone = zone
         view.finger = finger
+        view.line = line
         view.brightness = brightness
         view.volume = volume
         view.needsDisplay = true
@@ -42,6 +43,7 @@ final class PadView: NSView {
     var padLayout = PadLayout()
     var zone: Zone?
     var finger: Finger?
+    var line: [Spot] = []
     var brightness: Double?
     var volume: Double?
 
@@ -73,6 +75,20 @@ final class PadView: NSView {
                level: volume, icon: "speaker.wave.2.fill", on: zone == .slider(.right))
         fill(NSRect(x: area.minX + edge + gap, y: area.minY,
                     width: area.width - 2 * (edge + gap), height: bodyHeight), NSColor(white: 0.14, alpha: 1))
+
+        if line.count > 1 {
+            let path = NSBezierPath()
+            for (index, spot) in line.enumerated() {
+                let point = NSPoint(x: area.minX + CGFloat(spot.x) * area.width,
+                                    y: area.minY + CGFloat(spot.y) * area.height)
+                if index == 0 { path.move(to: point) } else { path.line(to: point) }
+            }
+            path.lineWidth = 4
+            path.lineCapStyle = .round
+            path.lineJoinStyle = .round
+            accent.setStroke()
+            path.stroke()
+        }
 
         if let finger {
             let point = NSPoint(x: area.minX + CGFloat(finger.x) * area.width,

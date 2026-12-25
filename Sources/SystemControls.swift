@@ -73,3 +73,36 @@ enum MediaKey: Int {
         }
     }
 }
+
+/// What the drawn shapes do.
+enum ShapeAction {
+    /// Presses ⇧⌘4, the standard shortcut, so HoldPad needs no screen recording permission.
+    static func screenshotArea() {
+        for down in [true, false] {
+            let event = CGEvent(keyboardEventSource: nil, virtualKey: 21, keyDown: down) // 21 is the 4 key
+            event?.flags = [.maskCommand, .maskShift]
+            event?.post(tap: .cghidEventTap)
+        }
+    }
+
+    // macOS has no public call for these two. If one is missing, the shape does nothing.
+
+    static func toggleDesktop() {
+        typealias Call = @convention(c) (CFString, Int32) -> Int32
+        guard let call = symbol("CoreDockSendNotification",
+            in: "/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices") else { return }
+        _ = unsafeBitCast(call, to: Call.self)("com.apple.showdesktop.awake" as CFString, 0)
+    }
+
+    /// Not ⌃⌘Q: if the ⌃ were ever lost, that would quit the front app.
+    static func lockScreen() {
+        typealias Call = @convention(c) () -> Int32
+        guard let call = symbol("SACLockScreenImmediate",
+            in: "/System/Library/PrivateFrameworks/login.framework/Versions/Current/login") else { return }
+        _ = unsafeBitCast(call, to: Call.self)()
+    }
+
+    private static func symbol(_ name: String, in path: String) -> UnsafeMutableRawPointer? {
+        dlopen(path, RTLD_NOW).flatMap { dlsym($0, name) }
+    }
+}
