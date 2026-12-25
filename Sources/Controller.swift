@@ -95,7 +95,14 @@ final class Controller {
         case .previous: MediaKey.previous.press()
         case .playPause: MediaKey.playPause.press()
         case .next: MediaKey.next.press()
-        case .mute: MediaKey.mute.press()
+        case .mute:
+            MediaKey.mute.press()
+            // macOS acts on the key a moment later, so look again once it has.
+            for delay in [0.08, 0.3] {
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                    MainActor.assumeIsolated { self?.rereadVolume() }
+                }
+            }
         case .screenshot:
             turnPadOff() // the pointer is needed to choose the area
             SystemAction.screenshotArea()
@@ -118,6 +125,12 @@ final class Controller {
             SystemAction.lockScreen()
         case .nothing: break
         }
+    }
+
+    private func rereadVolume() {
+        guard engine.zone != .slider(.right) else { return } // a slide in progress knows better
+        volume = Volume.get()
+        refreshOverlay()
     }
 
     /// Lets go of the pointer now; the pad stays off until the key is pressed again.

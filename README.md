@@ -69,6 +69,10 @@ Version 0.2, tested on one MacBook running macOS 26.5. The sliders, circle, V, L
 
 If you use tap to click, tapping a button may also click whatever is under the pointer.
 
+## Licence
+
+Brindle is free to use, change and share under the [MIT licence](LICENSE). The Kinara code in `ThirdParty` keeps its own [MIT licence](ThirdParty/LICENSE-Kinara.txt).
+
 ## Build it
 
 You need macOS 14 or later and Apple's Command Line Tools. Window recording needs macOS 15.

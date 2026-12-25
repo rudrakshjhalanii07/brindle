@@ -17,14 +17,24 @@ enum Volume {
                                    mElement: kAudioObjectPropertyElementMain)
     }
 
+    /// What you can hear: 0 while muted, because macOS keeps the old level underneath.
     /// nil when the output has no software volume, such as many HDMI monitors.
     static func get() -> Double? {
         guard let id = device() else { return nil }
+        if muted(id) { return 0 }
         var address = property(kAudioHardwareServiceDeviceProperty_VirtualMainVolume)
         var value = Float32(0)
         var size = UInt32(MemoryLayout<Float32>.size)
         guard AudioObjectGetPropertyData(id, &address, 0, nil, &size, &value) == noErr else { return nil }
         return Double(value)
+    }
+
+    private static func muted(_ id: AudioObjectID) -> Bool {
+        var address = property(kAudioDevicePropertyMute)
+        var value: UInt32 = 0
+        var size = UInt32(MemoryLayout<UInt32>.size)
+        return AudioObjectHasProperty(id, &address)
+            && AudioObjectGetPropertyData(id, &address, 0, nil, &size, &value) == noErr && value != 0
     }
 
     static func set(_ level: Double) {

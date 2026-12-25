@@ -17,8 +17,10 @@ xcrun swiftc -target "$target" -sdk "$sdk" -swift-version 5 -O -module-name Brin
     -framework AppKit -framework CoreAudio -framework AudioToolbox -o "$app/Contents/MacOS/Brindle"
 cp Info.plist "$app/Contents/"
 cp Resources/Brindle.icns "$app/Contents/Resources/"
+cp LICENSE "$app/Contents/Resources/LICENSE-Brindle.txt"
 cp ThirdParty/LICENSE-Kinara.txt "$app/Contents/Resources/"
-codesign --force --sign - "$app"
+# The hardened runtime stops other programs loading their code into Brindle to borrow its permissions.
+codesign --force --options runtime --sign - "$app"
 pkill -x Brindle || true
 # Each build has a new signature, so macOS must be asked for permission again.
 tccutil reset Accessibility dev.brindle.app >/dev/null 2>&1 || true
